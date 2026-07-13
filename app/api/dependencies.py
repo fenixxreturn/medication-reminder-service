@@ -1,4 +1,4 @@
-"""FastAPI dependencies wiring config, persistence and the clock into routes."""
+"""Зависимости FastAPI: подключают конфиг, хранилище и часы к маршрутам."""
 
 from datetime import datetime
 from typing import Iterator
@@ -24,5 +24,5 @@ def get_repository(session: Session = Depends(get_session)) -> ScheduleRepositor
 
 
 def get_now() -> datetime:
-    """Injectable clock: override this dependency in tests to freeze time."""
+    """Инъектируемые часы: в тестах переопределяется, чтобы заморозить время."""
     return datetime.now()

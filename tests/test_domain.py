@@ -1,4 +1,4 @@
-"""Unit tests for the pure scheduling logic (no app, no DB)."""
+"""Юнит-тесты чистой логики расписания (без приложения, без БД)."""
 
 from datetime import datetime, time
 
@@ -20,8 +20,8 @@ class TestCeilToSlot:
     @pytest.mark.parametrize(
         ("raw", "expected"),
         [
-            (time(17, 7), time(17, 15)),  # the spec's own example: round UP
-            (time(8, 0), time(8, 0)),  # exact slot stays put
+            (time(17, 7), time(17, 15)),  # пример из ТЗ: округление ВВЕРХ
+            (time(8, 0), time(8, 0)),  # точный слот не меняется
             (time(17, 15), time(17, 15)),
             (time(9, 1), time(9, 15)),
             (time(21, 46), time(22, 0)),
@@ -49,7 +49,7 @@ class TestComputeIntakeTimes:
         ]
 
     def test_four_intakes_rounded_up_to_slots(self) -> None:
-        # Raw times 08:00, 12:40, 17:20, 22:00 -> ceil to 15-minute slots.
+        # Сырые времена 08:00, 12:40, 17:20, 22:00 -> округление вверх до 15-мин слотов.
         assert compute_intake_times(4, WINDOW_START, WINDOW_END) == [
             time(8, 0),
             time(12, 45),

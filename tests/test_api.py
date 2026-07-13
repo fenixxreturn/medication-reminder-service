@@ -1,4 +1,4 @@
-"""API tests over the full stack (HTTP -> domain -> SQLite)."""
+"""Тесты API через весь стек (HTTP -> домен -> SQLite)."""
 
 from datetime import timedelta
 
@@ -72,7 +72,8 @@ class TestValidation:
             json={"medication_name": "X", "periodicity": 16, "user_id": 1},
         )
         assert response.status_code == 400
-        assert "hourly" in response.json()["detail"]
+        # Предел почасовой = 15; число присутствует в тексте на любом языке.
+        assert "15" in response.json()["detail"]
 
     def test_blank_medication_name_rejected(self, client: TestClient) -> None:
         response = client.post(
@@ -121,10 +122,10 @@ class TestNextTakings:
     def test_returns_only_intakes_within_window(
         self, client: TestClient, clock: FrozenClock
     ) -> None:
-        # Hourly schedule: intakes at 08:00, 09:00, ..., 22:00.
+        # Почасовое расписание: приёмы в 08:00, 09:00, ..., 22:00.
         schedule_id = create_schedule(client, periodicity=15)
 
-        # now = 11:10, window = 60 min -> only the 12:00 intake qualifies.
+        # now = 11:10, окно = 60 мин -> подходит только приём 12:00.
         response = client.get("/next_takings", params={"user_id": 1001})
         assert response.status_code == 200
         assert response.json() == [

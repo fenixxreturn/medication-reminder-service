@@ -1,4 +1,4 @@
-"""Persistence gateway: the only place that talks SQL about schedules."""
+"""Шлюз хранения: единственное место, где выполняется SQL по расписаниям."""
 
 from datetime import datetime
 
@@ -9,7 +9,7 @@ from app.db.models import Schedule
 
 
 class ScheduleRepository:
-    """CRUD access to ``Schedule`` rows, keeping SQLAlchemy out of the API layer."""
+    """CRUD-доступ к строкам ``Schedule``, чтобы SQLAlchemy не проникал в слой API."""
 
     def __init__(self, session: Session) -> None:
         self._session = session

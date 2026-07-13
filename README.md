@@ -1,13 +1,15 @@
-# Medication Reminder Service
+# Сервис напоминаний о приёме лекарств
 
-A small HTTP backend for a pill-intake reminder app. A doctor prescribes a
-medication with a daily intake frequency and an optional treatment length;
-the service computes the daily intake times and tells the mobile client what
-to take soon.
+*Русский | [English](README.en.md)*
 
-Stack: **FastAPI + Pydantic + SQLAlchemy (SQLite) + Uvicorn**.
+Небольшой HTTP-бэкенд для приложения-напоминания о приёме таблеток. Врач
+назначает лекарство с числом приёмов в день и необязательным сроком курса;
+сервис рассчитывает времена приёма на день и сообщает мобильному клиенту, что
+принять в ближайшее время.
 
-## Quick start
+Стек: **FastAPI + Pydantic + SQLAlchemy (SQLite) + Uvicorn**.
+
+## Быстрый старт
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -15,38 +17,52 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Interactive docs: http://127.0.0.1:8000/docs
+Интерактивная документация: http://127.0.0.1:8000/docs
 
-Run the tests:
+Запуск тестов:
 
 ```bash
 pytest
 ```
 
-## Configuration
+## Язык (русский / английский)
 
-All settings come from environment variables (or a `.env` file):
+Тексты, видимые пользователю (сообщения об ошибках и `/docs`), двуязычные.
+Язык выбирается переменной окружения `LANGUAGE` и фиксируется на весь процесс
+(один язык на развёртывание — задать до запуска):
 
-| Variable | Default | Meaning |
+```bash
+uvicorn app.main:app                    # русский (по умолчанию)
+LANGUAGE=en uvicorn app.main:app        # английский
+```
+
+Строки хранятся в `app/i18n.py`. Комментарии в коде — на русском.
+
+## Конфигурация
+
+Все настройки берутся из переменных окружения (или файла `.env`):
+
+| Переменная | По умолчанию | Значение |
 |---|---|---|
-| `DATABASE_URL` | `sqlite:///./medication_reminder.db` | SQLAlchemy database URL |
-| `INTAKE_WINDOW_START` | `08:00` | First moment of the day an intake may happen |
-| `INTAKE_WINDOW_END` | `22:00` | Last moment of the day an intake may happen |
-| `NEXT_TAKINGS_WINDOW_MINUTES` | `60` | Horizon for `GET /next_takings` |
+| `LANGUAGE` | `ru` | Язык текстов ошибок и `/docs`: `ru` или `en` |
+| `DATABASE_URL` | `sqlite:///./medication_reminder.db` | URL базы данных для SQLAlchemy |
+| `INTAKE_WINDOW_START` | `08:00` | Самый ранний момент дня для приёма |
+| `INTAKE_WINDOW_END` | `22:00` | Самый поздний момент дня для приёма |
+| `NEXT_TAKINGS_WINDOW_MINUTES` | `60` | Горизонт для `GET /next_takings` |
 
 ## API
 
-| Method & path | Purpose |
+| Метод и путь | Назначение |
 |---|---|
-| `POST /schedule` | Create a schedule, returns its id |
-| `GET /schedules?user_id=` | Ids of all the user's schedules |
-| `GET /schedule?user_id=&schedule_id=` | One schedule plus its computed daily intake times |
-| `GET /next_takings?user_id=` | Intakes due within the next `NEXT_TAKINGS_WINDOW_MINUTES` |
+| `POST /schedule` | Создать расписание, вернуть его id |
+| `GET /schedules?user_id=` | Id всех расписаний пользователя |
+| `GET /schedule?user_id=&schedule_id=` | Одно расписание и рассчитанные времена приёма на день |
+| `GET /next_takings?user_id=` | Приёмы в пределах ближайших `NEXT_TAKINGS_WINDOW_MINUTES` минут |
 
-### Example requests
+### Примеры запросов
 
 ```bash
-# Create: aspirin, 3 times a day, for 14 days, for policy number 1001
+# Создать: аспирин, 3 раза в день, на 14 дней, для полиса 1001
 curl -s -X POST http://127.0.0.1:8000/schedule \
   -H 'Content-Type: application/json' \
   -d '{"medication_name": "Aspirin", "periodicity": 3, "duration_days": 14, "user_id": 1001}'
@@ -59,85 +75,86 @@ curl -s 'http://127.0.0.1:8000/schedule?user_id=1001&schedule_id=1'
 # -> {..., "intake_times": ["08:00", "15:00", "22:00"]}
 
 curl -s 'http://127.0.0.1:8000/next_takings?user_id=1001'
-# -> [{"schedule_id": 1, "medication_name": "Aspirin", "time": "12:00"}]  (at 11:10)
+# -> [{"schedule_id": 1, "medication_name": "Aspirin", "time": "12:00"}]  (в 11:10)
 ```
 
-## Design decisions
+## Проектные решения
 
-The problem statement leaves a few things open; here is what this service
-does and why.
+ТЗ оставляет несколько моментов открытыми; ниже — что делает сервис и почему.
 
-### Periodicity = number of intakes per day
+### Периодичность = число приёмов в день
 
-"Periodicity" is modelled as an **integer number of intakes per day**
-(`1 <= periodicity <= 15`), not as an interval between doses. It maps
-directly onto how prescriptions are phrased ("three times a day") and avoids
-interval-vs-window remainder ambiguity.
+«Периодичность» смоделирована как **целое число приёмов в день**
+(`1 <= periodicity <= 15`), а не как интервал между дозами. Это прямо
+соответствует тому, как формулируют назначения («три раза в день»), и убирает
+неоднозначность остатка «интервал против окна».
 
-### Spreading intakes across the day
+### Распределение приёмов по дню
 
-Intakes happen only inside the daytime window `[08:00, 22:00]` (inclusive,
-configurable). The spreading convention:
+Приёмы происходят только внутри дневного окна `[08:00, 22:00]` (границы
+включительно, настраивается). Правило распределения:
 
-- `periodicity == 1` — a single intake at the window start: `[08:00]`.
-- `periodicity == N >= 2` — the window is divided into `N - 1` equal gaps,
-  so the first intake lands on the window start and the last on the window
-  end:
+- `periodicity == 1` — один приём в начале окна: `[08:00]`.
+- `periodicity == N >= 2` — окно делится на `N - 1` равных промежутков,
+  поэтому первый приём попадает на начало окна, а последний на конец:
   - `2 -> 08:00, 22:00`
   - `3 -> 08:00, 15:00, 22:00`
-  - `15 -> 08:00, 09:00, ..., 22:00` (exactly hourly — the allowed maximum)
+  - `15 -> 08:00, 09:00, ..., 22:00` (ровно почасово — разрешённый максимум)
 
-Anything more frequent than hourly (`periodicity > 15` for the default
-window) is rejected with **400**: the schedule physically cannot fit.
+Всё чаще почасового (`periodicity > 15` для окна по умолчанию) отклоняется с
+**400**: расписание физически не помещается.
 
-### Rounding: minutes ceil to a multiple of 15
+### Округление: минуты вверх до кратного 15
 
-Every computed time has its minutes rounded **up** to the next quarter-hour
-(`17:07 -> 17:15`; `17:15` stays `17:15`), per the spec's example. After
-rounding, duplicate times are dropped — so a schedule may legitimately
-contain fewer entries than its periodicity. The window bounds themselves must
-be 15-minute-aligned, which guarantees rounding never pushes an intake past
-the window end.
+У каждого рассчитанного времени минуты округляются **вверх** до следующей
+четверти часа (`17:07 -> 17:15`; `17:15` остаётся `17:15`), как в примере из
+ТЗ. После округления дубликаты времён отбрасываются — поэтому в расписании
+законно может оказаться меньше значений, чем периодичность. Сами границы окна
+должны быть кратны 15 минутам, что гарантирует: округление никогда не выносит
+приём за конец окна.
 
-### Treatment duration and "active"
+### Срок курса и «активность»
 
-`duration_days` is the treatment length in days; `0` or `null` means a
-permanent prescription. A schedule is **active** at moment `t` when it is
-permanent or `t <= created_at + duration_days` (end-inclusive). Only active
-schedules contribute to `/next_takings`.
+`duration_days` — длительность курса в днях; `0` или `null` означает
+постоянное назначение. Расписание **активно** в момент `t`, если оно
+постоянное или `t <= created_at + duration_days` (последний день
+включительно). В `/next_takings` попадают только активные расписания.
 
-### `/next_takings` semantics
+### Семантика `/next_takings`
 
-Returns intakes with time in `[now, now + NEXT_TAKINGS_WINDOW_MINUTES]`,
-both boundaries inclusive, sorted by time. Only today's intakes are
-considered: with the window ending at 22:00 and a short horizon, a horizon
-crossing midnight has nothing to find anyway.
+Возвращает приёмы со временем в `[now, now + NEXT_TAKINGS_WINDOW_MINUTES]`,
+обе границы включительно, отсортированные по времени. Учитываются только
+сегодняшние приёмы: при окне до 22:00 и коротком горизонте переход через
+полночь всё равно ничего не найдёт.
 
-### Testability of time
+### Тестируемость времени
 
-Nothing deep in the logic calls `datetime.now()`. The current time enters
-through a single FastAPI dependency (`get_now`), which tests override with a
-frozen clock; the domain functions receive `now` as an argument.
+Ничто в глубине логики не вызывает `datetime.now()`. Текущее время входит
+через единственную зависимость FastAPI (`get_now`), которую тесты
+переопределяют замороженными часами; функции домена получают `now` аргументом.
 
-### No authentication
+### Без аутентификации
 
-Per the requirements, there is no auth layer: `user_id` (the medical policy
-number) acts as the access key.
+По требованиям слоя аутентификации нет: `user_id` (номер медицинского полиса)
+служит ключом доступа.
 
-## Project layout
+## Структура проекта
 
 ```
 app/
-  api/          HTTP layer: routes, request/response schemas, DI wiring
-  domain/       Pure scheduling logic — no framework or DB imports
-  db/           SQLAlchemy models and the repository (persistence gateway)
-  config.py     Settings from environment variables
-  main.py       Application factory + ASGI entry point
+  api/          Слой HTTP: маршруты, схемы запросов/ответов, внедрение зависимостей
+  domain/       Чистая логика расписания — без импортов фреймворка и БД
+  db/           Модели SQLAlchemy и репозиторий (шлюз хранения)
+  config.py     Настройки из переменных окружения
+  errors.py     Доменная ошибка валидации (несёт код сообщения)
+  i18n.py       Двуязычные строки (ru/en), выбор по LANGUAGE
+  main.py       Фабрика приложения + точка входа ASGI
 tests/
-  test_domain.py  Unit tests for the pure logic
-  test_api.py     Full-stack API tests with a frozen clock
+  test_domain.py  Юнит-тесты чистой логики
+  test_api.py     Тесты API через весь стек с замороженными часами
 ```
 
-The layering is strict: the API layer never touches SQLAlchemy directly
-(only the repository), and `app/domain/` imports nothing but the standard
-library, so the core rules are unit-testable in isolation.
+Слои разделены строго: слой API никогда не обращается к SQLAlchemy напрямую
+(только через репозиторий), а `app/domain/` импортирует лишь стандартную
+библиотеку (и `app/errors.py`), поэтому основные правила можно тестировать
+изолированно.

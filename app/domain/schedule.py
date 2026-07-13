@@ -1,8 +1,8 @@
-"""Pure scheduling logic.
+"""Чистая логика расписания.
 
-This module has zero framework or database imports so the core rules of the
-service (intake windows, even spreading, 15-minute rounding, treatment
-expiry) can be unit-tested in isolation.
+Модуль не импортирует ни фреймворк, ни базу данных, поэтому основные правила
+сервиса (окно приёма, равномерное распределение, округление до 15 минут,
+окончание курса) можно проверять юнит-тестами изолированно.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ import math
 from datetime import datetime, time, timedelta
 from fractions import Fraction
 from typing import Sequence
+
+from app.errors import ValidationError
 
 SLOT_MINUTES = 15
 
@@ -24,15 +26,15 @@ def _from_minutes(minutes: int) -> time:
 
 
 def ceil_to_slot(t: time) -> time:
-    """Round a time up to the next 15-minute slot: 17:07 -> 17:15, 08:00 -> 08:00."""
+    """Округлить время вверх до ближайшего 15-минутного слота: 17:07 -> 17:15, 08:00 -> 08:00."""
     minutes = math.ceil(_to_minutes(t) / SLOT_MINUTES) * SLOT_MINUTES
     return _from_minutes(minutes)
 
 
 def max_intakes_per_day(window_start: time, window_end: time) -> int:
-    """The maximum allowed periodicity: one intake per hour of the window.
+    """Максимально допустимая периодичность: один приём в час окна.
 
-    For the default 08:00-22:00 window this is 15 (08:00, 09:00, ..., 22:00).
+    Для окна по умолчанию 08:00-22:00 это 15 (08:00, 09:00, ..., 22:00).
     """
     return (_to_minutes(window_end) - _to_minutes(window_start)) // 60 + 1
 
@@ -40,36 +42,35 @@ def max_intakes_per_day(window_start: time, window_end: time) -> int:
 def compute_intake_times(
     periodicity: int, window_start: time, window_end: time
 ) -> list[time]:
-    """Spread ``periodicity`` daily intakes evenly across the intake window.
+    """Равномерно распределить ``periodicity`` приёмов за день по окну приёма.
 
-    Convention:
-    - ``periodicity == 1`` -> a single intake at the window start.
-    - ``periodicity == N >= 2`` -> the window is divided into ``N - 1`` equal
-      gaps, so the first intake lands on the window start and the last on the
-      window end (2 -> 08:00, 22:00; 3 -> 08:00, 15:00, 22:00).
-    - Each time is then rounded UP to a 15-minute slot and duplicates are
-      dropped, so the result may contain fewer than ``periodicity`` entries.
+    Соглашение:
+    - ``periodicity == 1`` -> один приём в начале окна.
+    - ``periodicity == N >= 2`` -> окно делится на ``N - 1`` равных
+      промежутков, поэтому первый приём попадает на начало окна, а последний
+      на конец (2 -> 08:00, 22:00; 3 -> 08:00, 15:00, 22:00).
+    - Каждое время затем округляется ВВЕРХ до 15-минутного слота, дубликаты
+      отбрасываются, поэтому результат может содержать меньше ``periodicity``
+      значений.
 
-    Raises ``ValueError`` for a periodicity below 1 or above hourly, or for a
-    malformed window.
+    Бросает ``ValidationError`` при периодичности меньше 1, больше почасовой
+    или при некорректном окне.
     """
     start, end = _to_minutes(window_start), _to_minutes(window_end)
     if start % SLOT_MINUTES or end % SLOT_MINUTES:
-        raise ValueError("intake window bounds must be aligned to 15 minutes")
+        raise ValidationError("window_align")
     if start >= end:
-        raise ValueError("intake window start must precede its end")
+        raise ValidationError("window_order")
     if periodicity < 1:
-        raise ValueError("periodicity must be at least 1 intake per day")
+        raise ValidationError("periodicity_min")
     limit = max_intakes_per_day(window_start, window_end)
     if periodicity > limit:
-        raise ValueError(
-            f"periodicity must not exceed {limit} intakes per day (hourly)"
-        )
+        raise ValidationError("periodicity_max", limit=limit)
 
     if periodicity == 1:
         return [window_start]
 
-    # Fraction keeps the gap arithmetic exact, so rounding is deterministic.
+    # Fraction держит арифметику промежутка точной, поэтому округление детерминировано.
     gap = Fraction(end - start, periodicity - 1)
     slots = {
         math.ceil((start + i * gap) / SLOT_MINUTES) * SLOT_MINUTES
@@ -79,10 +80,11 @@ def compute_intake_times(
 
 
 def is_active(created_at: datetime, duration_days: int | None, now: datetime) -> bool:
-    """Whether a treatment is still running at ``now``.
+    """Идёт ли курс лечения в момент ``now``.
 
-    Permanent treatments (``duration_days is None``) never expire; fixed ones
-    last ``duration_days`` from their creation moment, end inclusive.
+    Постоянные курсы (``duration_days is None``) не заканчиваются; курсы с
+    фиксированным сроком длятся ``duration_days`` от момента создания,
+    включая последний день.
     """
     if duration_days is None:
         return True
@@ -92,10 +94,10 @@ def is_active(created_at: datetime, duration_days: int | None, now: datetime) ->
 def intakes_due(
     intake_times: Sequence[time], now: datetime, horizon_minutes: int
 ) -> list[time]:
-    """Today's intake times falling within ``[now, now + horizon_minutes]``."""
+    """Сегодняшние времена приёма, попадающие в ``[now, now + horizon_minutes]``."""
     horizon = now + timedelta(minutes=horizon_minutes)
-    # ponytail: horizons crossing midnight ignore the next day's intakes;
-    # irrelevant while the window ends at 22:00 and the horizon is short.
+    # ponytail: горизонты через полночь игнорируют приёмы следующего дня;
+    # неважно, пока окно кончается в 22:00, а горизонт короткий.
     return [
         t
         for t in intake_times

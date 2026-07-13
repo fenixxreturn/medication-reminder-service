@@ -1,4 +1,4 @@
-"""HTTP endpoints."""
+"""HTTP-эндпоинты."""
 
 from datetime import datetime, time
 
@@ -15,6 +15,8 @@ from app.api.schemas import (
 from app.config import Settings
 from app.db.repository import ScheduleRepository
 from app.domain.schedule import compute_intake_times, intakes_due, is_active
+from app.errors import ValidationError
+from app.i18n import t
 
 router = APIRouter()
 
@@ -29,7 +31,7 @@ def _intake_times(periodicity: int, settings: Settings) -> list[time]:
     "/schedule",
     response_model=ScheduleCreated,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a daily intake schedule",
+    summary=t("sum_create"),
 )
 def create_schedule(
     payload: ScheduleCreate,
@@ -39,8 +41,10 @@ def create_schedule(
 ) -> ScheduleCreated:
     try:
         _intake_times(payload.periodicity, settings)
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except ValidationError as exc:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, detail=t(exc.code, **exc.params)
+        ) from exc
 
     schedule = repo.add(
         user_id=payload.user_id,
@@ -55,7 +59,7 @@ def create_schedule(
 @router.get(
     "/schedules",
     response_model=ScheduleIds,
-    summary="List a user's schedule ids",
+    summary=t("sum_list"),
 )
 def list_schedules(
     user_id: int = Query(ge=1),
@@ -68,7 +72,7 @@ def list_schedules(
 @router.get(
     "/schedule",
     response_model=ScheduleDetails,
-    summary="Get one schedule with its computed daily intake times",
+    summary=t("sum_get"),
 )
 def get_schedule(
     user_id: int = Query(ge=1),
@@ -78,7 +82,7 @@ def get_schedule(
 ) -> ScheduleDetails:
     schedule = repo.get(schedule_id)
     if schedule is None or schedule.user_id != user_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="schedule not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=t("schedule_not_found"))
 
     times = _intake_times(schedule.periodicity, settings)
     return ScheduleDetails(
@@ -95,7 +99,7 @@ def get_schedule(
 @router.get(
     "/next_takings",
     response_model=list[NextTaking],
-    summary="Intakes due within the configured upcoming window",
+    summary=t("sum_next"),
 )
 def next_takings(
     user_id: int = Query(ge=1),

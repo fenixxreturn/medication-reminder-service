@@ -1,28 +1,30 @@
-"""Request/response models for the HTTP API."""
+"""Модели запросов и ответов HTTP-API."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.i18n import t
+
 
 class ScheduleCreate(BaseModel):
-    """Payload for creating a schedule."""
+    """Тело запроса на создание расписания."""
 
     medication_name: str = Field(min_length=1, max_length=200)
-    periodicity: int = Field(ge=1, description="Number of intakes per day")
+    periodicity: int = Field(ge=1, description=t("desc_periodicity"))
     duration_days: int | None = Field(
         default=None,
         ge=0,
-        description="Treatment length in days; 0 or null means permanent",
+        description=t("desc_duration"),
     )
-    user_id: int = Field(ge=1, description="Medical policy number")
+    user_id: int = Field(ge=1, description=t("desc_userid"))
 
     @field_validator("medication_name")
     @classmethod
     def _strip_name(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("medication_name must not be blank")
+            raise ValueError(t("medication_blank"))
         return value
 
     @field_validator("duration_days")
@@ -47,10 +49,10 @@ class ScheduleDetails(BaseModel):
     periodicity: int
     duration_days: int | None
     created_at: datetime
-    intake_times: list[str] = Field(description='Daily intake times, "HH:MM"')
+    intake_times: list[str] = Field(description=t("desc_intake_times"))
 
 
 class NextTaking(BaseModel):
     schedule_id: int
     medication_name: str
-    time: str = Field(description='Intake time, "HH:MM"')
+    time: str = Field(description=t("desc_time"))

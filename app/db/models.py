@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models."""
+"""ORM-модели SQLAlchemy."""
 
 from datetime import datetime
 
@@ -6,11 +6,11 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Base(DeclarativeBase):
-    """Declarative base for all ORM models."""
+    """Декларативная база для всех ORM-моделей."""
 
 
 class Schedule(Base):
-    """A prescription: one medication taken N times a day, optionally time-boxed."""
+    """Назначение: одно лекарство, принимаемое N раз в день, опционально с ограниченным сроком."""
 
     __tablename__ = "schedules"
 
@@ -18,5 +18,5 @@ class Schedule(Base):
     user_id: Mapped[int] = mapped_column(index=True)
     medication_name: Mapped[str]
     periodicity: Mapped[int]
-    duration_days: Mapped[int | None]  # None = permanent treatment
+    duration_days: Mapped[int | None]  # None = постоянный курс
     created_at: Mapped[datetime]

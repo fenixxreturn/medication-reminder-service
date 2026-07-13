@@ -1,4 +1,4 @@
-"""Application factory and ASGI entry point."""
+"""Фабрика приложения и точка входа ASGI."""
 
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -10,10 +10,11 @@ from sqlalchemy.orm import sessionmaker
 from app.api.routes import router
 from app.config import Settings
 from app.db.models import Base
+from app.i18n import t
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Build the application; tests pass their own ``Settings``."""
+    """Собрать приложение; тесты передают свой ``Settings``."""
     settings = settings or Settings()
 
     connect_args = (
@@ -25,12 +26,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     Base.metadata.create_all(engine)
 
     app = FastAPI(
-        title="Medication Reminder Service",
+        title=t("app_title"),
         version="1.0.0",
-        description=(
-            "Stores medication schedules and computes daily intake times "
-            "for a mobile reminder app."
-        ),
+        description=t("app_description"),
     )
     app.state.settings = settings
     app.state.session_factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -40,7 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def _validation_as_400(
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
-        """Report malformed input as 400 rather than FastAPI's default 422."""
+        """Отдавать некорректный ввод как 400, а не как дефолтный 422 от FastAPI."""
         return JSONResponse(
             status_code=status.HTTP_400_BAD_REQUEST,
             content={"detail": jsonable_encoder(exc.errors())},

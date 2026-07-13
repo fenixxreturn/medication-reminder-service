@@ -1,4 +1,4 @@
-"""Shared fixtures: an app with an isolated database and a frozen clock."""
+"""Общие фикстуры: приложение с изолированной БД и замороженные часы."""
 
 from datetime import datetime
 from pathlib import Path
@@ -13,7 +13,7 @@ from app.main import create_app
 
 
 class FrozenClock:
-    """Mutable stand-in for the ``get_now`` dependency."""
+    """Изменяемая замена зависимости ``get_now``."""
 
     def __init__(self, now: datetime) -> None:
         self.now = now
@@ -21,7 +21,7 @@ class FrozenClock:
 
 @pytest.fixture
 def clock() -> FrozenClock:
-    # A weekday mid-morning inside the intake window.
+    # Будний день, позднее утро, внутри окна приёма.
     return FrozenClock(datetime(2026, 1, 10, 11, 10))
 
 
